@@ -1,0 +1,56 @@
+name: codeql
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 3 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  # Pick only the languages that actually have files, so a repo without
+  # e.g. Swift does not fail (or burn macOS minutes).
+  detect:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: m
+        run: |
+          has() { git ls-files -- "$@" | grep -q . ; }
+          items=()
+          has '*.swift' && items+=('{"language":"swift","os":"macos-latest"}')
+          has '*.ts' '*.tsx' '*.js' '*.jsx' '*.mjs' '*.cjs' && items+=('{"language":"javascript-typescript","os":"ubuntu-latest"}')
+          has '*.py' && items+=('{"language":"python","os":"ubuntu-latest"}')
+          has '.github/workflows/*.yml' '.github/workflows/*.yaml' && items+=('{"language":"actions","os":"ubuntu-latest"}')
+          joined=$(IFS=,; echo "${items[*]}")
+          echo "matrix={\"include\":[${joined}]}" >> "$GITHUB_OUTPUT"
+          echo "matrix={\"include\":[${joined}]}"
+
+  analyze:
+    needs: detect
+    if: ${{ needs.detect.outputs.matrix != '{"include":[]}' }}
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.detect.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}
