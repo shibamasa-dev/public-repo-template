@@ -40,6 +40,7 @@ jobs:
     permissions:
       contents: read
       security-events: write
+      actions: read # private repos: read workflow run metadata
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.detect.outputs.matrix) }}
